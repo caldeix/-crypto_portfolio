@@ -651,6 +651,7 @@ Sí, con el botón a la derecha de los selectores de rango. Recuerda tu elecció
 | `npm run emulators` + `npm run dev:emulator` | Arranca la app contra Firebase en local, sin tocar datos reales. Necesita Java |
 | `npm test` | Prueba el cifrado y la sincronización |
 | `npm run test:rules` | Prueba las reglas de Firestore en el emulador |
+| `npm run deploy` | Prueba, compila, sube `master` a GitHub y lanza la publicación. Solo se publica lo que tenga commit en `master`. Necesita `gh` con la sesión iniciada |
 
 Las reglas de `firestore.rules` se publican a mano en la consola de Firebase.
 

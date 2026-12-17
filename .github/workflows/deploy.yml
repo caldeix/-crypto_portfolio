@@ -1,4 +1,4 @@
-# Publishes the app to GitHub Pages. Manual only: Actions > Deploy > Run workflow.
+# Publishes the app to GitHub Pages. Manual only: `npm run deploy`, or Actions > Deploy > Run workflow.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 # Actions are pinned by commit because a tag can be moved to different code.
 name: Deploy
