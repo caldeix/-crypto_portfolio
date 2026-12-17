@@ -5,21 +5,26 @@ const timeAgo = (ts) => {
   const diff = Math.floor((Date.now() - ts) / 1000)
   if (diff < 60) return 'ahora mismo'
   if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`
-  return `hace ${Math.floor(diff / 3600)} h`
+  if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`
+  return `hace ${Math.floor(diff / 86400)} d`
 }
 
 export default function StatusBanner() {
-  const { lastUpdated, isLoading, priceError, refreshPrices } = useApp()
+  const { lastUpdated, isLoading, priceError, refreshPrices, online } = useApp()
+  // Age first: on a phone the end of the line gets cut off.
+  const pricesAge = lastUpdated ? timeAgo(lastUpdated) : 'sin precios'
 
-  const dotClass = isLoading ? 'status-dot loading' : priceError ? 'status-dot error' : 'status-dot'
+  const dotClass = !online ? 'status-dot offline' : isLoading ? 'status-dot loading' : priceError ? 'status-dot error' : 'status-dot'
 
   return (
     <div className="status-banner">
       <div className="status-left">
         <div className={dotClass} />
         <span className="status-text">
-          {priceError
-            ? <span style={{ color: 'var(--danger)', fontSize: '.75rem' }} title={priceError}>⚠️ {priceError}</span>
+          {!online
+            ? <span>Sin conexión · <strong>{pricesAge}</strong></span>
+            : priceError
+            ? <span style={{ color: 'var(--danger)', fontSize: '.75rem' }} title={priceError}>⚠️ {pricesAge} · {priceError}</span>
             : isLoading
             ? <span>Actualizando precios…</span>
             : <span>Actualizado: <strong>{timeAgo(lastUpdated)}</strong></span>
@@ -41,9 +46,9 @@ export default function StatusBanner() {
       <button
         className="btn-icon"
         onClick={refreshPrices}
-        disabled={isLoading}
+        disabled={isLoading || !online}
         title="Refrescar precios"
-        style={{ fontSize: '1.15rem', opacity: isLoading ? 0.4 : 0.7 }}
+        style={{ fontSize: '1.15rem', opacity: isLoading || !online ? 0.4 : 0.7 }}
       >↻</button>
     </div>
   )

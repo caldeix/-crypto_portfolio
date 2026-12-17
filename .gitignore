@@ -5,3 +5,7 @@ dist/
 
 /app-flow
 .claude
+
+# Firebase emulators
+*-debug.log
+.firebase/

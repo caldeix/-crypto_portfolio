@@ -4,7 +4,7 @@
 
 **Seguimiento profesional de tu cartera de criptomonedas — sin servidores, sin registro, sin ceder tus datos.**
 
-![Version](https://img.shields.io/badge/version-4.0.0-D4AF37)
+![Version](https://img.shields.io/badge/version-4.1.0-D4AF37)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2024-F7DF1E?logo=javascript&logoColor=black)
@@ -36,8 +36,10 @@
 10. [Búsqueda global de criptos](#-búsqueda-global-de-criptos)
 11. [Privacidad: modo ocultar valores](#-privacidad-modo-ocultar-valores)
 12. [Importar y Exportar — Tu JSON, tu tesoro](#-importar-y-exportar--tu-json-tu-tesoro)
-13. [Configuración y API Key](#-configuración-y-api-key)
-14. [Preguntas frecuentes](#-preguntas-frecuentes)
+13. [Cuenta y sincronización (opcional)](#%EF%B8%8F-cuenta-y-sincronización-opcional)
+14. [Configuración y API Key](#-configuración-y-api-key)
+15. [Preguntas frecuentes](#-preguntas-frecuentes)
+16. [Desarrollo](#%EF%B8%8F-desarrollo)
 
 ---
 
@@ -55,7 +57,7 @@
 
 - No es un exchange ni una wallet — no mueve fondos
 - No requiere conectar ninguna wallet ni API de exchange
-- No almacena nada en la nube — absolutamente nada
+- No guarda nada en la nube si tú no quieres: la cuenta es opcional, y con ella tus datos suben cifrados
 
 ---
 
@@ -65,7 +67,7 @@ Esta aplicación sigue el mismo principio que las cold wallets: **tus datos son 
 
 ### Cómo funciona el almacenamiento
 
-Todo se guarda en el **`localStorage` de tu navegador** — la misma tecnología que usan los sitios web para recordar preferencias. No existe ningún servidor, base de datos ni cuenta de usuario. La app funciona completamente en tu dispositivo.
+Todo se guarda en el **`localStorage` de tu navegador** — la misma tecnología que usan los sitios web para recordar preferencias. Sin cuenta, la app funciona completamente en tu dispositivo y no envía tus datos a ningún sitio. Si quieres tenerlos en varios dispositivos, puedes [crear una cuenta](#%EF%B8%8F-cuenta-y-sincronización-opcional).
 
 ```
 Tu navegador
@@ -76,6 +78,8 @@ Tu navegador
     ├── cp_categories      ← Categorías personalizadas
     ├── cp_customBars      ← Configuración de barras en Estadísticas
     ├── cp_chartType       ← Si prefieres la gráfica en línea o en velas
+    ├── cp_sync            ← Con cuenta: qué cambios están ya guardados en la nube
+    ├── cp_prices          ← Últimos precios recibidos, para poder abrir sin conexión
     └── cp_cgApiKey        ← API Key (codificada en base64)
 ```
 
@@ -542,6 +546,32 @@ Cada mes     →  Copiar la carpeta a un segundo lugar (nube, USB, email)
 
 ---
 
+## ☁️ Cuenta y sincronización (opcional)
+
+Desde **Ajustes → Cuenta** puedes crear una cuenta con email y contraseña o con Google. Sirve para tener el mismo portafolio en todos tus dispositivos. Sin ella, la app funciona igual.
+
+### Cifrado de extremo a extremo
+
+Tus datos se cifran en tu dispositivo antes de subir. En la nube solo hay texto ilegible: ni quien administra la base de datos puede ver tus transacciones.
+
+- La **contraseña maestra** es la que los abre. Es distinta de la de tu cuenta, no se guarda ni se envía a ningún sitio y se pide una vez en cada dispositivo.
+- El **código de recuperación** se muestra al crearla. Sirve para elegir otra si la olvidas.
+
+> ⚠️ Si pierdes la contraseña maestra **y** el código de recuperación, nadie puede recuperar los datos de la nube.
+
+Sí son visibles para quien administra la base de datos tu email, cuántas transacciones tienes y cuándo cambiaron. En tu propio dispositivo los datos siguen sin cifrar, igual que sin cuenta.
+
+### Qué se sincroniza
+
+Transacciones, monedas archivadas, categorías y barras de Estadísticas. La API Key y los precios se quedan en cada dispositivo.
+
+- Los cambios llegan al momento a los demás dispositivos. Sin conexión se guardan aquí y suben al recuperarla.
+- Si editas la misma transacción en dos dispositivos a la vez, vale el último cambio que llega.
+- Importar un JSON también reemplaza los datos de tu cuenta.
+- Al cerrar sesión eliges si el portafolio se borra de ese dispositivo o se queda.
+
+---
+
 ## ⚙️ Configuración y API Key
 
 Accede desde el icono **⚙️** en el menú inferior.
@@ -580,7 +610,14 @@ Se actualizan automáticamente cada 5 minutos (o cada 2 minutos con API Key). No
 Tus datos están en localStorage y persisten entre sesiones. Al volver a abrir la app, todo está exactamente igual. Solo se pierden si borras manualmente los datos del sitio en el navegador.
 
 **¿Puedo usar la app en el móvil?**
-Sí, está diseñada mobile-first y es lo que mejor funciona. Puedes añadirla a la pantalla de inicio en iOS (Safari → Compartir → Añadir a pantalla de inicio) o Android (Chrome → Menú → Añadir a pantalla principal) para abrirla de un toque. Ojo: es un acceso directo, no una app instalada — **necesita conexión para arrancar** y no aparece en el cajón de aplicaciones.
+Sí, está diseñada mobile-first y es lo que mejor funciona. Además se puede instalar como una app:
+
+- **iPhone y iPad**: en Safari, Compartir → *Añadir a pantalla de inicio*. La app instalada empieza vacía porque iOS no le pasa los datos de Safari: exporta tu JSON antes e impórtalo al abrirla.
+- **Android**: en Chrome, Menú → *Instalar app*.
+- **Ordenador**: en Chrome o Edge, el icono de instalar de la barra de direcciones.
+
+**¿Funciona sin conexión?**
+Sí. Se abre con todos tus datos y con los últimos precios que recibió, y arriba te dice de cuándo son. Las gráficas, la búsqueda y los precios nuevos necesitan conexión; al recuperarla se actualizan solos.
 
 **¿Y en tablet u ordenador?**
 También. A partir de 1000px de ancho (tablet en horizontal) las monedas pasan a 4 columnas, y desde 1400px a 6, aprovechando el ancho en vez de dejar la pantalla medio vacía. En el móvil, en cualquier orientación, todo se ve exactamente igual que siempre.
@@ -603,6 +640,23 @@ Sí. Mientras no llegues a cero la posición sigue abierta, y esa venta parcial 
 
 **¿Puedo ver la gráfica en velas japonesas?**
 Sí, con el botón a la derecha de los selectores de rango. Recuerda tu elección para todas las monedas. El tooltip da apertura, máximo, mínimo y cierre de cada vela.
+
+---
+
+## 🛠️ Desarrollo
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Arranca la app con el Firebase de `.env.local` (copia `.env.example`). Sin ese fichero, no hay cuentas |
+| `npm run emulators` + `npm run dev:emulator` | Arranca la app contra Firebase en local, sin tocar datos reales. Necesita Java |
+| `npm test` | Prueba el cifrado y la sincronización |
+| `npm run test:rules` | Prueba las reglas de Firestore en el emulador |
+
+Las reglas de `firestore.rules` se publican a mano en la consola de Firebase.
+
+**App Check** comprueba que las peticiones a Firebase salen de la app. En `localhost`, la consola del navegador muestra un token de depuración la primera vez: añádelo en Firebase → App Check → Apps → ⋮ → *Administrar tokens de depuración*. No lo compartas ni lo subas al repositorio.
+
+La compilación incluye una política de seguridad (CSP) con los únicos servidores a los que la app puede conectarse. Si añades otro, inclúyelo en `vite.config.js` o el navegador lo bloqueará.
 
 ---
 

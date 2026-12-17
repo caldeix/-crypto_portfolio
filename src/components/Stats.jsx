@@ -157,7 +157,7 @@ function CustomBarEditor({ portfolio, onConfirm, onClose }) {
 }
 
 export default function Stats() {
-  const { transactions, prices, cycles, archivedSymbols, hideValues, customBars, addCustomBar, deleteCustomBar } = useApp()
+  const { transactions, prices, cycles, archivedSymbols, hideValues, customBars, addCustomBar, deleteCustomBar, pricesPending } = useApp()
   const [showEditor, setShowEditor]   = useState(false)
   const [showFilter, setShowFilter]   = useState(false)
   const [hiddenStats, setHiddenStats] = useState(new Set())
@@ -192,7 +192,7 @@ export default function Stats() {
     }),
   ]
 
-  if (!hasData) {
+  if (!hasData || pricesPending) {
     return (
       <div className="main-content">
         <div className="stats-header">
@@ -200,8 +200,10 @@ export default function Stats() {
         </div>
         <div className="empty-state">
           <div className="empty-state-icon">📊</div>
-          <div className="empty-state-title">Sin datos</div>
-          <div className="empty-state-text">Añade transacciones para ver estadísticas</div>
+          <div className="empty-state-title">{hasData ? 'Sin precios todavía' : 'Sin datos'}</div>
+          <div className="empty-state-text">
+            {hasData ? 'Las estadísticas aparecerán cuando lleguen los precios' : 'Añade transacciones para ver estadísticas'}
+          </div>
         </div>
       </div>
     )

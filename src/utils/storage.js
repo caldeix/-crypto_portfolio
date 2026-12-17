@@ -11,5 +11,9 @@ export const load = (k, fallback = null) => {
   } catch { return fallback }
 }
 
+export const remove = (k) => {
+  try { localStorage.removeItem(KEY + k) } catch {}
+}
+
 export const encodeKey = (k) => btoa(k)
 export const decodeKey = (k) => { try { return atob(k) } catch { return '' } }

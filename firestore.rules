@@ -1,0 +1,74 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    // One encrypted copy of the data key. Fixed sizes: 16, 12 and 48 bytes in
+    // base64. The minimum number of iterations keeps anyone from weakening it.
+    function isWrappedKey(copy) {
+      return copy is map
+        && copy.keys().hasOnly(['salt', 'iv', 'key', 'iterations'])
+        && copy.keys().hasAll(['salt', 'iv', 'key', 'iterations'])
+        && copy.salt is string && copy.salt.size() == 24
+        && copy.iv is string && copy.iv.size() == 16
+        && copy.key is string && copy.key.size() == 64
+        && copy.iterations is int
+        && copy.iterations >= 600000 && copy.iterations <= 10000000;
+    }
+
+    function isProfile(data) {
+      return data.keys().hasOnly(['vault', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['vault', 'createdAt', 'updatedAt'])
+        && data.vault is map
+        && data.vault.keys().hasOnly(['master', 'recovery'])
+        && data.vault.keys().hasAll(['master', 'recovery'])
+        && isWrappedKey(data.vault.master)
+        && isWrappedKey(data.vault.recovery)
+        && data.updatedAt == request.time;
+    }
+
+    // An encrypted transaction, stats bar or settings, or the mark left by a
+    // deleted one. The content cannot be checked, only its shape and size.
+    function isItem(data) {
+      return data.updatedAt == request.time && (
+        (data.keys().hasOnly(['deleted', 'updatedAt'])
+          && data.deleted == true)
+        || (data.keys().hasOnly(['iv', 'data', 'updatedAt'])
+          && data.iv is string && data.iv.size() == 16
+          && data.data is string && data.data.size() >= 24 && data.data.size() <= 50000)
+      );
+    }
+
+    match /users/{uid} {
+      allow get, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && isProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid)
+        && isProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      match /items/{id} {
+        allow read, delete: if isOwner(uid);
+        // Only with a profile: a device still signed in to an account that has
+        // just been deleted must not leave anything behind.
+        allow create, update: if isOwner(uid)
+          && id.matches('^((tx|bar)_[A-Za-z0-9_-]{1,64}|settings)$')
+          && isItem(request.resource.data)
+          && exists(/databases/$(database)/documents/users/$(uid));
+      }
+    }
+
+    // Everything else is closed. Each collection gets opened explicitly when the
+    // app starts using it.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useApp } from '../../context/AppContext'
 
 export default function ImportExportModal({ onClose }) {
-  const { exportData, importData } = useApp()
+  const { exportData, importData, cloud } = useApp()
   const [includeKey, setIncludeKey] = useState(false)
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
@@ -88,7 +88,7 @@ export default function ImportExportModal({ onClose }) {
             <div className="settings-section">
               <div className="settings-section-title">Importar</div>
               <p style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
-                Esto reemplazará todos tus datos actuales.
+                Esto reemplazará todos tus datos actuales{cloud.phase === 'off' ? '' : ', también los de tu cuenta en la nube y los de tus otros dispositivos'}.
               </p>
               {error && <div style={{ color: 'var(--danger)', fontSize: '.82rem' }}>{error}</div>}
               <button

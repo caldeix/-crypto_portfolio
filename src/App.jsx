@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import StatusBanner from './components/StatusBanner'
+import { IosInstallNotice } from './components/IosInstall'
 import Dashboard from './components/Dashboard'
 import TransactionHistory from './components/TransactionHistory'
 import Stats from './components/Stats'
 import CryptoDetail from './components/CryptoDetail'
 import AddTransactionModal from './components/modals/AddTransactionModal'
-import ConfigModal from './components/modals/ConfigModal'
+import ConfigModal, { ACCOUNT_SUMMARY } from './components/modals/ConfigModal'
+import { cloudWarning } from './components/account/CloudStatus'
+import { useAccount } from './context/AccountContext'
+import { useApp } from './context/AppContext'
 
 const IconHome = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -39,6 +43,10 @@ const IconStats = () => (
 )
 
 export default function App() {
+  const { account } = useAccount()
+  const { cloud } = useApp()
+  // Without connection there is nothing the user can do about it.
+  const accountNeedsAttention = account.status !== 'unavailable' && !!(ACCOUNT_SUMMARY[account.status] || cloudWarning(cloud))
   const [tab, setTab] = useState('home')
   const [showAdd, setShowAdd] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
@@ -51,6 +59,7 @@ export default function App() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
       <StatusBanner />
+      <IosInstallNotice />
 
       <main style={{ flex: 1 }}>
         {tab === 'home'    && <Dashboard onOpenDetail={setDetailEntry} />}
@@ -95,6 +104,7 @@ export default function App() {
         >
           <IconSettings />
           Ajustes
+          {accountNeedsAttention && <span className="nav-badge" role="img" aria-label="Tu cuenta necesita atención" />}
         </button>
       </nav>
 

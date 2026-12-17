@@ -315,7 +315,7 @@ const DETAIL_TTL = 24 * 60 * 60 * 1000
 const TX_PREVIEW = 8
 
 export default function CryptoDetail({ entry, onClose }) {
-  const { cgApiKey, cgMeta, saveCgMeta, transactions, prices, cycles, hideValues, deleteTransaction } = useApp()
+  const { cgApiKey, cgMeta, saveCgMeta, transactions, prices, cycles, hideValues, deleteTransaction, pricesPending } = useApp()
 
   const { cgId, symbol, name, currentPrice, change24h } = entry
   const thumb = cgMeta[cgId]?.thumb
@@ -398,7 +398,8 @@ export default function CryptoDetail({ entry, onClose }) {
       })
       .catch(() => {
         if (cancelled) return
-        if (chartType === 'candles') {
+        // Offline says nothing about the coin: keep the saved preference.
+        if (chartType === 'candles' && navigator.onLine) {
           // 404 = this coin has no OHLC series, 429 = rate limited, abort =
           // timeout. Fall back to the line instead of an empty frame. No auto
           // retry: fetchCoinDetail already spends a retry on this screen.
@@ -654,7 +655,7 @@ export default function CryptoDetail({ entry, onClose }) {
           <div className="crypto-card-stats">
             <div className="stat">
               <div className="stat-label">Valor</div>
-              <div className="stat-value">{fmt(live.currentValue)}</div>
+              <div className="stat-value">{pricesPending ? '—' : fmt(live.currentValue)}</div>
             </div>
             <div className="stat">
               <div className="stat-label">Invertido</div>
@@ -662,14 +663,14 @@ export default function CryptoDetail({ entry, onClose }) {
             </div>
             <div className="stat">
               <div className="stat-label">P&L</div>
-              <div className={`stat-value ${live.profitabilityUSD >= 0 ? 'pos' : 'neg'}`}>
-                {fmt(live.profitabilityUSD)}
+              <div className={`stat-value ${pricesPending ? '' : live.profitabilityUSD >= 0 ? 'pos' : 'neg'}`}>
+                {pricesPending ? '—' : fmt(live.profitabilityUSD)}
               </div>
             </div>
             <div className="stat">
               <div className="stat-label">Rentab.</div>
-              <div className={`stat-value ${live.profitability >= 0 ? 'pos' : 'neg'}`}>
-                {fmtPct(live.profitability)}
+              <div className={`stat-value ${pricesPending ? '' : live.profitability >= 0 ? 'pos' : 'neg'}`}>
+                {pricesPending ? '—' : fmtPct(live.profitability)}
               </div>
             </div>
             <div className="stat">

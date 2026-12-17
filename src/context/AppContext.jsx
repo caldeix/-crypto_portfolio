@@ -1,6 +1,9 @@
 import { createContext, useContext, useReducer, useEffect, useCallback, useRef, useMemo } from 'react'
-import { save, load, encodeKey, decodeKey } from '../utils/storage'
+import { save, load, remove, encodeKey, decodeKey } from '../utils/storage'
 import { fetchPricesByCgId, fetchCoinDetail } from '../services/coinGeckoApi'
+import { useOnline } from '../utils/useOnline'
+import { applyRemote, linkToCloud, packSync, unpackSync, withValidIds } from '../utils/syncModel'
+import { useCloudSync } from './useCloudSync'
 import { genId, buildCycles, annotateTransactions } from '../utils/calculations'
 
 const Ctx = createContext(null)
@@ -27,15 +30,45 @@ const pruneCgMeta = (cgMeta) => {
   return out
 }
 
+// Files exported by the app carry two derived fields (see annotateTransactions).
+// Keeping them would make the same transaction look different on each device.
+const cleanTransactions = (transactions) => withValidIds(
+  transactions.map((tx) => {
+    if (!('realized' in tx) && !('cycleIndex' in tx)) return tx
+    const { realized, cycleIndex, ...rest } = tx
+    return rest
+  }),
+  genId,
+)
+
+// Asked for when signing out. Done here, on the next start, because until then
+// the open tabs still had the data in memory and could have written it back.
+if (load('removePortfolio', false)) {
+  ['transactions', 'customBars', 'archived', 'categories', 'cgMeta', 'prices', 'sync', 'removePortfolio'].forEach(remove)
+}
+
+const savedData = {
+  transactions: load('transactions', []),
+  customBars: load('customBars', []),
+  archivedSymbols: load('archived', []),
+  customCategories: load('categories', []),
+}
+
+// Prices of the last successful refresh, so the app opens offline with real
+// figures (and their age) instead of valuing everything at 0.
+const savedPrices = load('prices', null)
+
 const initialState = {
   cgApiKeyEncoded: load('cgApiKey', ''),
-  customCategories: load('categories', []),
-  transactions: load('transactions', []),
-  archivedSymbols: load('archived', []),
+  customCategories: savedData.customCategories,
+  transactions: cleanTransactions(savedData.transactions),
+  archivedSymbols: savedData.archivedSymbols,
+  customBars: withValidIds(savedData.customBars, genId),
+  // What this device knows of the cloud; null without an account (see syncModel).
+  sync: load('hasAccount', false) ? unpackSync(load('sync', null), savedData) : null,
   cgMeta: load('cgMeta', {}),
-  customBars: load('customBars', []),
-  prices: {},
-  lastUpdated: null,
+  prices: savedPrices?.prices || {},
+  lastUpdated: savedPrices?.at || null,
   isLoading: false,
   priceError: null,
   hideValues: false,
@@ -70,9 +103,12 @@ function reducer(state, action) {
       const { cgId, meta } = action.payload
       return { ...state, cgMeta: { ...state.cgMeta, [cgId]: { ...state.cgMeta[cgId], ...meta } } }
     }
+    case 'SYNC_LINK':       return linkToCloud(state, action.payload)
+    case 'SYNC_REMOTE':     return applyRemote(state, action.payload)
     case 'SET_CUSTOM_BARS': return { ...state, customBars: action.payload }
     case 'IMPORT':          return {
-      ...state, ...action.payload, prices: {},
+      // Prices are keyed by CoinGecko id, so the ones already here stay valid.
+      ...state, ...action.payload,
       archivedSymbols: Array.isArray(action.payload.archivedSymbols) ? action.payload.archivedSymbols : [],
       customBars:      Array.isArray(action.payload.customBars)      ? action.payload.customBars      : state.customBars,
       cgMeta:          action.payload.cgMeta || state.cgMeta,
@@ -95,43 +131,52 @@ export function AppProvider({ children }) {
   const cycles = useMemo(() => buildCycles(state.transactions), [state.transactions])
 
   const cgApiKey = decodeKey(state.cgApiKeyEncoded)
+  const online = useOnline()
   const REFRESH_MS = cgApiKey ? 2 * 60 * 1000 : 5 * 60 * 1000
 
   // Migración única: eliminar transacciones y categorías custom antiguas (gastos)
   useEffect(() => {
-    const oldExpenseCats = load('expenseCategories', [])
+    // Solo en instalaciones antiguas: las categorías que llegan después, al
+    // importar o desde la nube, no se tocan.
+    const oldExpenseCats = load('expenseCategories', null)
+    if (!oldExpenseCats) return
+    remove('expenseCategories')
     const oldCustomCats  = load('categories', [])
     const toRemove = [...new Set([...oldExpenseCats, ...oldCustomCats])]
     if (toRemove.length > 0) {
       const cleaned = state.transactions.filter(t => !toRemove.includes(t.category))
       dispatch({ type: 'SET_TXS', payload: cleaned })
       dispatch({ type: 'SET_CATEGORIES', payload: [] })
-      localStorage.removeItem('cp_expenseCategories')
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const getCgIds = useCallback(() => {
+    // Archived coins too: archiving only hides the card, their value still counts
+    // in the totals.
     const ids = new Set()
-    state.transactions.forEach(t => {
-      if (t.cgId && !state.archivedSymbols.includes(t.symbol)) ids.add(t.cgId)
-    })
+    state.transactions.forEach(t => { if (t.cgId) ids.add(t.cgId) })
     return [...ids]
-  }, [state.transactions, state.archivedSymbols])
+  }, [state.transactions])
 
   const DETAIL_TTL = 24 * 60 * 60 * 1000
 
   const refreshPrices = useCallback(async () => {
     const ids = getCgIds()
-    if (!ids.length) return
+    if (!ids.length || !online) return
     dispatch({ type: 'LOADING' })
     try {
       const { prices, meta } = await fetchPricesByCgId(ids, cgApiKey)
       dispatch({ type: 'SET_PRICES', payload: prices })
+      save('prices', { prices, at: Date.now() })
       if (Object.keys(meta).length) dispatch({ type: 'SET_CG_META', payload: meta })
 
       // Background-fetch full coin detail for coins with no cache or stale cache (>24h).
       // Uses cgMetaRef to read latest without adding it as a dep.
+      const visible = new Set(state.transactions
+        .filter(t => !state.archivedSymbols.includes(t.symbol))
+        .map(t => t.cgId))
       const needsDetail = ids.filter(id => {
+        if (!visible.has(id)) return false
         if (metaFetchedRef.current.has(id)) return false
         const m = cgMetaRef.current[id]
         const age = m?.detailFetchedAt ? Date.now() - m.detailFetchedAt : Infinity
@@ -155,9 +200,17 @@ export function AppProvider({ children }) {
         })()
       }
     } catch (e) {
-      dispatch({ type: 'PRICE_ERROR', payload: e.message })
+      // No HTTP answer at all: no real internet behind the connection, a timeout,
+      // or a CoinGecko rate limit sent without CORS headers. Browsers report all
+      // three with an opaque English message.
+      const noAnswer = e instanceof TypeError || e.name === 'AbortError'
+      dispatch({ type: 'PRICE_ERROR', payload: noAnswer ? 'CoinGecko no responde' : e.message })
     }
-  }, [getCgIds, cgApiKey])
+  }, [getCgIds, state.transactions, state.archivedSymbols, cgApiKey, online])
+
+  // No price has ever arrived on this device: a missing price counts as 0, so
+  // until then every valuation would read as a total loss.
+  const pricesPending = state.lastUpdated === null && getCgIds().length > 0
 
   useEffect(() => {
     refreshPrices()
@@ -166,11 +219,18 @@ export function AppProvider({ children }) {
   }, [refreshPrices])
 
   useEffect(() => { save('cgApiKey', state.cgApiKeyEncoded) }, [state.cgApiKeyEncoded])
-  useEffect(() => { save('categories', state.customCategories) }, [state.customCategories])
-  useEffect(() => { save('transactions', state.transactions) }, [state.transactions])
-  useEffect(() => { save('archived', state.archivedSymbols) }, [state.archivedSymbols])
   useEffect(() => { save('cgMeta', state.cgMeta) }, [state.cgMeta])
-  useEffect(() => { save('customBars', state.customBars) }, [state.customBars])
+  // Together, so with several tabs open what is stored always comes whole from
+  // one of them.
+  useEffect(() => {
+    save('categories', state.customCategories)
+    save('transactions', state.transactions)
+    save('archived', state.archivedSymbols)
+    save('customBars', state.customBars)
+    save('sync', packSync(state))
+  }, [state.customCategories, state.transactions, state.archivedSymbols, state.customBars, state.sync]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cloud = useCloudSync(state, dispatch, online)
 
   const setCgApiKey = (raw) => dispatch({ type: 'SET_CG_KEY', payload: raw ? encodeKey(raw) : '' })
 
@@ -252,7 +312,7 @@ export function AppProvider({ children }) {
     // wiping them would be unrecoverable. Array.isArray rather than a
     // truthiness check is deliberate: an explicit [] from a newer file means
     // the other device deleted its bars, and that deletion must sync.
-    const customBars = Array.isArray(data.customBars) ? data.customBars : state.customBars
+    const customBars = Array.isArray(data.customBars) ? withValidIds(data.customBars, genId) : state.customBars
 
     // cgMeta merges per coin instead of replacing, so thumbnails this device
     // already fetched survive an import from a device that had fewer of them.
@@ -267,7 +327,7 @@ export function AppProvider({ children }) {
     dispatch({
       type: 'IMPORT',
       payload: {
-        transactions: data.transactions || [],
+        transactions: cleanTransactions(data.transactions),
         customCategories: data.customCategories || [],
         archivedSymbols: data.archivedSymbols || [],
         customBars,
@@ -287,7 +347,7 @@ export function AppProvider({ children }) {
 
   return (
     <Ctx.Provider value={{
-      ...state, cgApiKey, allCategories, cycles,
+      ...state, cloud, cgApiKey, allCategories, cycles, online, pricesPending,
       setCgApiKey,
       addCategory, renameCategory, deleteCategory,
       addTransaction, editTransaction, deleteTransaction, reassignCgId,

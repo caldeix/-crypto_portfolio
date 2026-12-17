@@ -222,7 +222,7 @@ export default function AddTransactionModal({ onClose, prefill, editTx, onDelete
 
         <div className="form-group">
           <label>Notas (opcional)</label>
-          <input type="text" placeholder="Ej. Exchange, estrategia…"
+          <input type="text" placeholder="Ej. Exchange, estrategia…" maxLength={2000}
             value={form.notes} onChange={e => set('notes', e.target.value)} />
         </div>
 

@@ -24,7 +24,7 @@ const sortFn = (key) => {
 }
 
 export default function Dashboard({ onOpenDetail }) {
-  const { transactions, prices, cycles, reassignCgId, archivedSymbols, archiveSymbol, unarchiveSymbol, hideValues, toggleHideValues } = useApp()
+  const { transactions, prices, cycles, reassignCgId, archivedSymbols, archiveSymbol, unarchiveSymbol, hideValues, toggleHideValues, pricesPending } = useApp()
   const [reassignTarget, setReassignTarget]     = useState(null)
   const [showArchived, setShowArchived]         = useState(false)
   const [sortBy, setSortBy]                     = useState('value-desc')
@@ -43,7 +43,7 @@ export default function Dashboard({ onOpenDetail }) {
   const archived  = useMemo(() => portfolio.filter(e =>  archivedSymbols.includes(e.symbol)), [portfolio, archivedSymbols])
   const totals    = useMemo(() => buildTotals(portfolio, transactions), [portfolio, transactions])
 
-  const total24hUSD = active.reduce((s, e) => s + (e.currentValue * (e.change24h / 100)), 0)
+  const total24hUSD = portfolio.reduce((s, e) => s + (e.currentValue * (e.change24h / 100)), 0)
   const total24hPct = totals.totalCurrentValue > 0 ? total24hUSD / totals.totalCurrentValue : 0
 
   if (active.length === 0 && archived.length === 0) {
@@ -66,7 +66,7 @@ export default function Dashboard({ onOpenDetail }) {
       <div className="portfolio-summary">
         {/* Total value + eye */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div className="total-value" style={{ margin: 0 }}>{mv(fmt(totals.totalCurrentValue))}</div>
+          <div className="total-value" style={{ margin: 0 }}>{pricesPending ? '—' : mv(fmt(totals.totalCurrentValue))}</div>
           <button
             className="btn-icon"
             style={{ fontSize: '1rem', opacity: 0.55, padding: '2px 4px', flexShrink: 0 }}
@@ -101,11 +101,11 @@ export default function Dashboard({ onOpenDetail }) {
         )}
 
         {/* Rent total */}
-        <div style={{ marginTop: '4px', fontSize: '.82rem', color: totals.totalPnL >= 0 ? 'var(--success)' : 'var(--danger)' }}>
+        {!pricesPending && <div style={{ marginTop: '4px', fontSize: '.82rem', color: totals.totalPnL >= 0 ? 'var(--success)' : 'var(--danger)' }}>
           <span style={{ color: 'var(--text-dim)', marginRight: '6px' }}>rent</span>
           {mv(`${totals.totalPnL >= 0 ? '+' : ''}${fmt(totals.totalPnL)}`)}
           <span style={{ opacity: 0.75, marginLeft: '4px' }}>({mv(fmtPct(totals.totalPct))})</span>
-        </div>
+        </div>}
 
         {/* P&L realizado. "rent" arriba ya solo cuenta el libro abierto, asi que
             sin esta linea el beneficio de las posiciones cerradas desapareceria. */}
